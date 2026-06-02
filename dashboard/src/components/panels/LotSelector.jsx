@@ -1,0 +1,104 @@
+import React from 'react'
+import { motion } from 'framer-motion'
+import { useStore } from '../../stores/useStore'
+
+export default function LotSelector() {
+  const { lots, selectedChamber, selectedLot, selectLot, analyze, isAnalyzing, analysisStep, resetAnalysis } = useStore()
+
+  const steps = [
+    '센서 데이터 분석 중...',
+    '웨이퍼 맵 분석 중...',
+    '멀티 에이전트 추론 중...',
+    '정비 권고 생성 중...',
+  ]
+
+  return (
+    <div className="panel-glass rounded-lg p-4 relative corner-bracket">
+      <div className="flex items-center justify-between mb-3">
+        <p className="section-header mb-0">Lot 선택 — {selectedChamber}</p>
+        {selectedLot && !isAnalyzing && (
+          <button
+            onClick={resetAnalysis}
+            className="font-mono text-[10px] text-text-muted border border-border-dim px-2 py-0.5 rounded hover:border-accent-blue/30 hover:text-accent-blue transition-colors"
+          >
+            초기화
+          </button>
+        )}
+      </div>
+
+      {/* Lot 카드 목록 */}
+      <div className="flex gap-3 overflow-x-auto pb-2 mb-3">
+        {lots.length === 0 ? (
+          <p className="font-mono text-sm text-text-muted">해당 챔버에 Lot 데이터가 없습니다</p>
+        ) : (
+          lots.map((lot, i) => (
+            <motion.button
+              key={lot.lot_id}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: i * 0.05 }}
+              onClick={() => selectLot(lot)}
+              className={`flex-shrink-0 text-left p-3 rounded border transition-all duration-200 min-w-[140px] ${
+                selectedLot?.lot_id === lot.lot_id
+                  ? 'bg-accent-blue/10 border-accent-blue/50 shadow-neon-blue'
+                  : lot.scenario_type === 'anomaly'
+                  ? 'bg-critical/5 border-critical/30 hover:border-critical/60'
+                  : lot.scenario_type === 'warning'
+                  ? 'bg-warning/5 border-warning/20 hover:border-warning/40'
+                  : 'bg-bg/30 border-border-dim hover:border-accent-blue/20'
+              }`}
+            >
+              <p className="font-display text-xs font-bold text-text-primary mb-1">{lot.lot_id}</p>
+              <p className="font-mono text-[9px] text-text-muted mb-1.5">{lot.timestamp}</p>
+              <div className="flex items-center justify-between">
+                <span className={`text-[10px] font-mono font-semibold ${
+                  lot.scenario_type === 'anomaly' ? 'text-critical' :
+                  lot.scenario_type === 'warning' ? 'text-warning' : 'text-normal'
+                }`}>
+                  불량 {(lot.defect_rate * 100).toFixed(1)}%
+                </span>
+                <span className="font-mono text-[9px] text-text-muted truncate ml-1">{lot.failure_type}</span>
+              </div>
+            </motion.button>
+          ))
+        )}
+      </div>
+
+      {/* 분석 버튼 */}
+      {selectedLot && (
+        <div className="flex items-center gap-4">
+          {!isAnalyzing ? (
+            <motion.button
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              onClick={analyze}
+              className="px-6 py-2 bg-accent-blue/10 border border-accent-blue/50 rounded font-display text-xs text-accent-blue tracking-widest hover:bg-accent-blue/20 hover:shadow-neon-blue transition-all duration-200 uppercase"
+            >
+              ▶ {selectedLot.lot_id} 분석 시작
+            </motion.button>
+          ) : (
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 bg-accent-blue rounded-full animate-ping" />
+                <span className="font-mono text-xs text-accent-blue">
+                  {steps[analysisStep - 1] || '초기화 중...'}
+                </span>
+              </div>
+              <div className="flex gap-1">
+                {steps.map((_, i) => (
+                  <div
+                    key={i}
+                    className={`h-1 w-6 rounded-full transition-all duration-500 ${
+                      i < analysisStep ? 'bg-accent-blue' :
+                      i === analysisStep - 1 ? 'bg-accent-blue/60 animate-pulse' : 'bg-border-dim'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

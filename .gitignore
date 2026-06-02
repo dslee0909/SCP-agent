@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+
+dashboard/node_modules/
+dashboard/dist/
+
+models/*.pth
+data/wafer_maps/
+
+.DS_Store
+Thumbs.db

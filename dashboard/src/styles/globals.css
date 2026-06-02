@@ -1,0 +1,120 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #050816;
+    color: #E2E8F0;
+    font-family: 'Inter', sans-serif;
+  }
+}
+
+@layer components {
+  .panel-glass {
+    background: rgba(15, 23, 42, 0.8);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(0, 212, 255, 0.15);
+  }
+
+  .panel-glass-hover {
+    @apply panel-glass transition-all duration-300;
+  }
+
+  .panel-glass-hover:hover {
+    border-color: rgba(0, 212, 255, 0.4);
+    box-shadow: 0 0 20px rgba(0, 212, 255, 0.1);
+  }
+
+  .neon-text-blue {
+    color: #00D4FF;
+    text-shadow: 0 0 10px #00D4FF80;
+  }
+
+  .neon-text-critical {
+    color: #EF4444;
+    text-shadow: 0 0 10px #EF444480;
+  }
+
+  .neon-text-warning {
+    color: #F59E0B;
+    text-shadow: 0 0 10px #F59E0B80;
+  }
+
+  .neon-text-normal {
+    color: #10B981;
+    text-shadow: 0 0 10px #10B98180;
+  }
+
+  .status-badge {
+    @apply px-2 py-0.5 rounded text-xs font-mono font-semibold tracking-wider uppercase;
+  }
+
+  .status-badge-anomaly {
+    @apply status-badge bg-critical/20 text-critical border border-critical/40;
+  }
+
+  .status-badge-warning {
+    @apply status-badge bg-warning/20 text-warning border border-warning/40;
+  }
+
+  .status-badge-normal {
+    @apply status-badge bg-normal/20 text-normal border border-normal/40;
+  }
+
+  .section-header {
+    @apply font-display text-xs tracking-[0.2em] uppercase text-accent-blue/70 mb-3;
+  }
+
+  .scan-line {
+    position: absolute;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #00D4FF, transparent);
+    animation: scan 3s linear infinite;
+    pointer-events: none;
+  }
+
+  .grid-overlay {
+    background-image:
+      linear-gradient(rgba(0, 212, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 212, 255, 0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .corner-bracket::before,
+  .corner-bracket::after {
+    content: '';
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-color: #00D4FF;
+    border-style: solid;
+    opacity: 0.6;
+  }
+  .corner-bracket::before {
+    top: 0; left: 0;
+    border-width: 1px 0 0 1px;
+  }
+  .corner-bracket::after {
+    bottom: 0; right: 0;
+    border-width: 0 1px 1px 0;
+  }
+
+  .typing-cursor::after {
+    content: '▋';
+    animation: blink 1s step-end infinite;
+    color: #00D4FF;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+}
+
+@layer utilities {
+  .text-shadow-glow {
+    text-shadow: 0 0 20px currentColor;
+  }
+}
