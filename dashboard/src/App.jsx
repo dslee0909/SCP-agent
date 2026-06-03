@@ -13,10 +13,10 @@ import LotSelector from './components/panels/LotSelector'
 import { motion, AnimatePresence } from 'framer-motion'
 
 export default function App() {
-  const { fetchChambers, selectedChamber, activePanel } = useStore()
+  const { fetchChambers, initTimeline, selectedChamber, activePanel } = useStore()
 
   useEffect(() => {
-    fetchChambers()
+    initTimeline().then(() => fetchChambers())
     const interval = setInterval(fetchChambers, 30000)
     return () => clearInterval(interval)
   }, [])

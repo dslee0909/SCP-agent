@@ -6,8 +6,10 @@ import { useStore } from '../../stores/useStore'
 const SENSOR_COLORS = ['#00D4FF', '#7C3AED', '#10B981', '#F59E0B']
 
 function buildOption(sensor, color) {
-  if (!sensor) return {}
+  if (!sensor || !color) return {}
+  const safeColor = color.startsWith('#') ? color : '#00D4FF'
   const { name, timestamps, values, baseline, unit } = sensor
+  color = safeColor
 
   const mean = values.reduce((a, b) => a + b, 0) / values.length
   const std = Math.sqrt(values.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / values.length)
@@ -134,9 +136,9 @@ export default function SensorAnalytics() {
             animate={{ opacity: 1 }}
             transition={{ duration: 0.2 }}
           >
-            {sensors[activeSensor] && (
+            {sensors[activeSensor] && SENSOR_COLORS[activeSensor] && (
               <ReactECharts
-                option={buildOption(sensors[activeSensor], SENSOR_COLORS[activeSensor])}
+                option={buildOption(sensors[activeSensor], SENSOR_COLORS[activeSensor % SENSOR_COLORS.length])}
                 style={{ height: '180px' }}
                 opts={{ renderer: 'canvas' }}
               />
@@ -146,10 +148,11 @@ export default function SensorAnalytics() {
 
         <div className="col-span-1 space-y-2">
           {sensors.map((s, i) => {
-            const latest = s.values?.[s.values.length - 1]
+            const color = SENSOR_COLORS[i % SENSOR_COLORS.length]
+            const latest = s.values?.[s.values.length - 1] ?? 0
             const mean = s.values?.reduce((a, b) => a + b, 0) / (s.values?.length || 1)
             const std = Math.sqrt(s.values?.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (s.values?.length || 1))
-            const diff = latest - s.baseline
+            const diff = latest - (s.baseline ?? mean)
             const isAnomaly = Math.abs(latest - mean) > 2 * std
             return (
               <button
@@ -158,13 +161,13 @@ export default function SensorAnalytics() {
                 className={`w-full text-left p-2 rounded border transition-all ${
                   activeSensor === i ? 'bg-bg/60' : 'bg-bg/30 border-border-dim'
                 }`}
-                style={{ borderColor: activeSensor === i ? SENSOR_COLORS[i] + '60' : undefined }}
+                style={{ borderColor: activeSensor === i ? color + '60' : undefined }}
               >
                 <div className="flex justify-between items-center">
                   <span className="font-mono text-[10px] text-text-muted">{s.name}</span>
                   {isAnomaly && <span className="text-critical text-[9px] font-mono font-bold">이상</span>}
                 </div>
-                <p className="font-mono text-sm font-bold" style={{ color: SENSOR_COLORS[i] }}>
+                <p className="font-mono text-sm font-bold" style={{ color }}>
                   {latest?.toFixed(1)} <span className="text-[10px] text-text-muted">{s.unit}</span>
                 </p>
                 <p className={`font-mono text-[9px] ${diff > 0 ? 'text-critical' : diff < 0 ? 'text-accent-blue' : 'text-text-muted'}`}>
