@@ -17,6 +17,7 @@ from torchvision import models, transforms
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL_PATH = ROOT / "models" / "wafer_cnn_model_v3.pth"
+IMG_SIZE = 128
 
 # ── 클래스 정의 ─────────────────────────────
 CLASSES = [
@@ -34,7 +35,7 @@ def preprocess(wafer_map: np.ndarray) -> torch.Tensor:
     # PIL 거치지 않고 직접 리사이즈 (224x224)
     from PIL import Image
     img = Image.fromarray((arr * 255).astype(np.uint8))
-    img = img.resize((224, 224), Image.NEAREST)
+    img = img.resize((IMG_SIZE, IMG_SIZE), Image.NEAREST)
     arr = np.array(img).astype(np.float32) / 255.0
 
     # 1채널 → 3채널 (ResNet 입력)
@@ -66,10 +67,11 @@ def build_model_3ch(num_classes: int = 9) -> nn.Module:
 
 def load_model():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model_classes = CLASSES
 
     if not MODEL_PATH.exists():
         print(f"[VisionAgent] 모델 없음: {MODEL_PATH} → 더미 모드")
-        return None, device
+        return None, device, model_classes
 
     try:
         checkpoint = torch.load(str(MODEL_PATH), map_location=device)
@@ -80,6 +82,7 @@ def load_model():
             # 저장된 클래스 정보 활용
             saved_classes = checkpoint.get("classes", None)
             if saved_classes:
+                model_classes = list(saved_classes)
                 print(f"[VisionAgent] 저장된 클래스: {saved_classes}")
         else:
             state_dict = checkpoint
@@ -91,19 +94,19 @@ def load_model():
             in_ch = 1
 
         if in_ch == 1:
-            model = build_model(num_classes=len(CLASSES))
+            model = build_model(num_classes=len(model_classes))
         else:
-            model = build_model_3ch(num_classes=len(CLASSES))
+            model = build_model_3ch(num_classes=len(model_classes))
 
         model.load_state_dict(state_dict)
         model.eval()
         model.to(device)
         print(f"[VisionAgent] 모델 로드 완료: {MODEL_PATH} / device={device}")
-        return model, device
+        return model, device, model_classes
 
     except Exception as e:
         print(f"[VisionAgent] 모델 로드 실패: {e} → 더미 모드")
-        return None, device
+        return None, device, model_classes
 
 
 # ── Grad-CAM ─────────────────────────────────
@@ -147,9 +150,10 @@ class GradCAM:
 
 # ── VisionAgent 클래스 ───────────────────────
 class VisionAgent:
-    def __init__(self, model, device):
+    def __init__(self, model, device, classes=None):
         self.model = model
         self.device = device
+        self.classes = list(classes or CLASSES)
         self.gradcam = GradCAM(model) if model is not None else None
 
     def analyze(self, map_file: str, wafer_id: str = None,
@@ -176,9 +180,9 @@ class VisionAgent:
 
         top2_idx     = np.argsort(probs)[::-1][:2]
         pred_idx     = int(top2_idx[0])
-        defect_type  = CLASSES[pred_idx]
+        defect_type  = self.classes[pred_idx]
         confidence   = float(probs[pred_idx])
-        top2_class   = CLASSES[int(top2_idx[1])]
+        top2_class   = self.classes[int(top2_idx[1])]
         top2_conf    = float(probs[int(top2_idx[1])])
 
         # Grad-CAM
@@ -208,7 +212,7 @@ class VisionAgent:
             "defect_ratio": round(defect_ratio, 4),
             "top2_class"  : top2_class,
             "top2_conf"   : round(top2_conf, 4),
-            "all_probs"   : {CLASSES[i]: round(float(probs[i]), 4) for i in range(len(CLASSES))},
+            "all_probs"   : {self.classes[i]: round(float(probs[i]), 4) for i in range(len(self.classes))},
             "gradcam"     : gradcam,
             "model_used"  : "resnet18",
         }
@@ -218,7 +222,7 @@ class VisionAgent:
         from PIL import Image
         arr = wafer_map.astype(np.float32) / 2.0
         img = Image.fromarray((arr * 255).astype(np.uint8))
-        img = img.resize((224, 224), Image.NEAREST)
+        img = img.resize((IMG_SIZE, IMG_SIZE), Image.NEAREST)
         arr = np.array(img).astype(np.float32) / 255.0
         tensor = torch.FloatTensor(arr).unsqueeze(0).unsqueeze(0)  # (1,1,224,224)
         return tensor
@@ -234,7 +238,7 @@ class VisionAgent:
         else:
             defect_type, confidence = "Random", 0.65
 
-        probs = {c: 0.01 for c in CLASSES}
+        probs = {c: 0.01 for c in self.classes}
         probs[defect_type] = confidence
 
         return {
@@ -259,8 +263,8 @@ _vision_agent_instance = None
 def get_vision_agent() -> VisionAgent:
     global _vision_agent_instance
     if _vision_agent_instance is None:
-        model, device = load_model()
-        _vision_agent_instance = VisionAgent(model, device)
+        model, device, classes = load_model()
+        _vision_agent_instance = VisionAgent(model, device, classes)
     return _vision_agent_instance
 
 

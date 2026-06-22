@@ -6,7 +6,14 @@ dashboard/node_modules/
 dashboard/dist/
 
 models/*.pth
+models/fdc_*/
 data/wafer_maps/
+data/realtime_dataset/
+data/realtime_wafer_maps/
+data/processed/
+
+logs/
+.demo-pids.json
 
 .DS_Store
 Thumbs.db

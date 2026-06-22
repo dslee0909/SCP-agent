@@ -1,14 +1,14 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { motion } from 'framer-motion'
 import { useStore } from '../../stores/useStore'
 
 const SENSOR_COLORS = ['#00D4FF', '#7C3AED', '#10B981', '#F59E0B']
 
-function buildOption(sensor, color) {
+function buildOption(sensor, color, isRealtime) {
   if (!sensor || !color) return {}
   const safeColor = color.startsWith('#') ? color : '#00D4FF'
-  const { name, timestamps, values, baseline, unit } = sensor
+  const { name, timestamps, values, baseline, unit, setpoints } = sensor
   color = safeColor
 
   const mean = values.reduce((a, b) => a + b, 0) / values.length
@@ -26,7 +26,12 @@ function buildOption(sensor, color) {
       textStyle: { color: '#E2E8F0', fontSize: 11, fontFamily: 'JetBrains Mono' },
       formatter: (params) => {
         const p = params[0]
-        return `<span style="font-family:JetBrains Mono;font-size:10px">${p.axisValue}<br/>${name}: <b style="color:${color}">${p.value} ${unit}</b></span>`
+        const actual = params.find(item => item.seriesName === 'Actual') || params[0]
+        const sp = params.find(item => item.seriesName === 'Setpoint')
+        const diff = sp && typeof actual.value === 'number' && typeof sp.value === 'number'
+          ? `<br/>Δ: <b style="color:${Math.abs(actual.value - sp.value) > 0 ? '#F59E0B' : '#10B981'}">${(actual.value - sp.value).toFixed(2)} ${unit}</b>`
+          : ''
+        return `<span style="font-family:JetBrains Mono;font-size:10px">${actual.axisValue}<br/>${name}: <b style="color:${color}">${actual.value} ${unit}</b>${sp ? `<br/>Setpoint: <b style="color:#94A3B8">${sp.value} ${unit}</b>` : ''}${diff}</span>`
       }
     },
     xAxis: {
@@ -53,7 +58,7 @@ function buildOption(sensor, color) {
     },
     series: [
       {
-        name,
+        name: 'Actual',
         type: 'line',
         data: values,
         smooth: true,
@@ -72,17 +77,33 @@ function buildOption(sensor, color) {
           silent: true,
           symbol: 'none',
           lineStyle: { color: color + '60', type: 'dashed', width: 1 },
-          data: [{ yAxis: baseline, label: { show: false } }]
+          data: isRealtime && setpoints?.length ? [] : [{ yAxis: baseline, label: { show: false } }]
         }
-      }
+      },
+      ...(isRealtime && setpoints?.length ? [{
+        name: 'Setpoint',
+        type: 'line',
+        data: setpoints,
+        smooth: false,
+        symbol: 'none',
+        lineStyle: { width: 1.2, color: '#94A3B8', type: 'dashed' },
+        areaStyle: undefined,
+      }] : [])
     ]
   }
 }
 
 export default function SensorAnalytics() {
-  const { sensorData, selectedChamber } = useStore()
+  const { sensorData, selectedChamber, fetchRealtimeSeries } = useStore()
   const [activeSensor, setActiveSensor] = useState(0)
   const sensors = sensorData || []
+
+  useEffect(() => {
+    if (!selectedChamber) return
+    fetchRealtimeSeries(selectedChamber)
+    const interval = setInterval(() => fetchRealtimeSeries(selectedChamber), 2000)
+    return () => clearInterval(interval)
+  }, [selectedChamber, fetchRealtimeSeries])
 
   if (!selectedChamber) {
     return (
@@ -109,7 +130,10 @@ export default function SensorAnalytics() {
   return (
     <div className="panel-glass rounded-lg p-4 relative corner-bracket">
       <div className="flex items-center justify-between mb-3">
-        <p className="section-header mb-0">센서 분석 — {selectedChamber}</p>
+        <div>
+          <p className="section-header mb-0">센서 분석 — {selectedChamber}</p>
+          <p className="font-mono text-[10px] text-text-muted mt-1">Actual vs Setpoint · 2초 주기 갱신</p>
+        </div>
         <div className="flex gap-2">
           {sensors.map((s, i) => (
             <button
@@ -138,7 +162,7 @@ export default function SensorAnalytics() {
           >
             {sensors[activeSensor] && SENSOR_COLORS[activeSensor] && (
               <ReactECharts
-                option={buildOption(sensors[activeSensor], SENSOR_COLORS[activeSensor % SENSOR_COLORS.length])}
+                option={buildOption(sensors[activeSensor], SENSOR_COLORS[activeSensor % SENSOR_COLORS.length], true)}
                 style={{ height: '180px' }}
                 opts={{ renderer: 'canvas' }}
               />
@@ -150,10 +174,14 @@ export default function SensorAnalytics() {
           {sensors.map((s, i) => {
             const color = SENSOR_COLORS[i % SENSOR_COLORS.length]
             const latest = s.values?.[s.values.length - 1] ?? 0
+            const latestSetpoint = s.setpoints?.length
+              ? [...s.setpoints].reverse().find(v => typeof v === 'number')
+              : undefined
             const mean = s.values?.reduce((a, b) => a + b, 0) / (s.values?.length || 1)
             const std = Math.sqrt(s.values?.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (s.values?.length || 1))
-            const diff = latest - (s.baseline ?? mean)
-            const isAnomaly = Math.abs(latest - mean) > 2 * std
+            const baseline = latestSetpoint ?? s.baseline ?? mean
+            const diff = latest - baseline
+            const isAnomaly = Math.abs(diff) > Math.max(1, Math.abs(baseline) * 0.06)
             return (
               <button
                 key={s.name}
@@ -171,8 +199,13 @@ export default function SensorAnalytics() {
                   {latest?.toFixed(1)} <span className="text-[10px] text-text-muted">{s.unit}</span>
                 </p>
                 <p className={`font-mono text-[9px] ${diff > 0 ? 'text-critical' : diff < 0 ? 'text-accent-blue' : 'text-text-muted'}`}>
-                  기준 대비 {diff > 0 ? '+' : ''}{diff.toFixed(2)}
+                  Setpoint 대비 {diff > 0 ? '+' : ''}{diff.toFixed(2)}
                 </p>
+                {latestSetpoint !== undefined && (
+                  <p className="font-mono text-[9px] text-text-muted">
+                    SP {latestSetpoint.toFixed(1)} {s.unit}
+                  </p>
+                )}
               </button>
             )
           })}

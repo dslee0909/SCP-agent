@@ -7,6 +7,7 @@ Ollama가 먼저 실행되어 있어야 합니다: ollama run qwen2.5:7b
 """
 
 import json
+import os
 import requests
 import logging
 from pathlib import Path
@@ -38,6 +39,83 @@ MAINT_DB_PATH = ROOT / "data" / "maintenance_db.json"
 # ──────────────────────────────────────────────
 OLLAMA_URL   = "http://localhost:11434/api/generate"
 OLLAMA_MODEL = "qwen2.5:7b"
+
+# SCP_DEMO=1 이면 Ollama 없이 동적 더미 리포트 사용
+DEMO_MODE = os.getenv("SCP_DEMO", "0") == "1"
+
+
+def generate_demo_report(fdc_result: dict, vision_result: dict, case: str) -> str:
+    """Ollama 없이 실제 분석값을 반영한 더미 리포트 생성"""
+    chamber   = fdc_result["chamber_id"]
+    defect    = vision_result["defect_type"]
+    conf      = vision_result["confidence"]
+    top_anom  = (max(fdc_result["anomalies"], key=lambda a: abs(a["zscore"]))
+                 if fdc_result["anomalies"] else None)
+    anom_str  = (f"{top_anom['sensor_name']} {top_anom['value']} "
+                 f"(Z={top_anom['zscore']}, {top_anom['level'].upper()})"
+                 if top_anom else "없음")
+    drift_str = (", ".join(f"{d['sensor_name']} {d['direction']}"
+                           for d in fdc_result["drift_sensors"])
+                 if fdc_result["drift_sensors"] else "없음")
+
+    templates = {
+        "CASE_1": f"""## 1. 상황 요약
+{chamber} 챔버에서 센서 이상({anom_str})과 함께 {defect} 패턴 불량이 {conf:.1%} 신뢰도로 감지되었습니다.
+
+## 2. 추정 원인
+- 주요 이상 센서: {anom_str}
+- 드리프트 경향: {drift_str}
+- lots_since_pm {fdc_result['lots_since_pm']}회 누적으로 챔버 내부 열화 진행 중
+
+## 3. 권고 조치
+1. 이상 센서 캘리브레이션 즉시 점검
+2. 챔버 드라이 클리닝 실시
+3. PM 일정 조기 시행 검토
+
+## 4. 긴급도: 높음""",
+
+        "CASE_2": f"""## 1. 상황 요약
+{chamber} 챔버의 FDC 센서는 정상이나 {defect} 패턴 불량이 {conf:.1%} 신뢰도로 감지되었습니다. 센서로 감지되지 않는 원인이 추정됩니다.
+
+## 2. 추정 원인
+- 챔버 내부 파티클 오염 (FDC 센서 감지 불가 영역)
+- 웨이퍼 이송 로봇 또는 기계적 접촉에 의한 손상
+- 전공정(PHOTO/CVD) 잔류 이상 가능성
+
+## 3. 권고 조치
+1. 챔버 내부 파티클 카운트 측정
+2. 이송 로봇 엔드 이펙터 상태 점검
+3. 전공정 이력 교차 확인
+
+## 4. 긴급도: 보통""",
+
+        "CASE_3": f"""## 1. 상황 요약
+{chamber} 챔버에서 {anom_str} 이상이 감지되었으나 웨이퍼는 정상입니다. False Alarm 가능성이 높습니다.
+
+## 2. 추정 원인
+- 센서 캘리브레이션 오류 또는 일시적 노이즈
+- RF 과도 응답에 의한 순간 스파이크
+
+## 3. 권고 조치
+1. 해당 센서 캘리브레이션 확인
+2. 이후 5 Lot 집중 모니터링
+3. 이상 재현 시 센서 교체 검토
+
+## 4. 긴급도: 낮음""",
+
+        "CASE_0": f"""## 1. 상황 요약
+{chamber} 챔버의 센서와 웨이퍼 모두 정상입니다. 공정이 안정적으로 운영 중입니다.
+
+## 2. 추정 원인
+해당 없음 — 정상 운영 중
+
+## 3. 권고 조치
+1. 현재 공정 파라미터 유지
+2. 정기 모니터링 계속 수행
+
+## 4. 긴급도: 낮음""",
+    }
+    return templates.get(case, templates["CASE_0"])
 
 
 # ══════════════════════════════════════════════
@@ -85,8 +163,8 @@ def build_prompt(fdc_result: dict,
     # 정비 DB에서 해당 불량 클래스 정보 추출
     defect_type = vision_result["defect_type"]
     db_context  = ""
-    if defect_type in maint_db.get("defect_patterns", {}):
-        pattern = maint_db["defect_patterns"][defect_type]
+    if defect_type in maint_db.get("defects", {}):
+        pattern = maint_db["defects"][defect_type]
         db_context = f"""
 [정비 데이터베이스]
 불량 패턴: {defect_type}
@@ -238,11 +316,15 @@ class Orchestrator:
         case = determine_case(fdc_result, vision_result)
         log.info(f"케이스 판단: {case}")
 
-        # ── Step 4: Ollama 추론 ──
-        log.info("Step 4: LLM 추론 중 (Qwen2.5 7B) ...")
-        prompt     = build_prompt(fdc_result, vision_result, case, self.maint_db)
-        llm_report = call_ollama(prompt)
-        log.info("LLM 추론 완료")
+        # ── Step 4: LLM 추론 (또는 데모 더미) ──
+        if DEMO_MODE:
+            log.info("Step 4: DEMO MODE — 더미 리포트 사용 (Ollama 생략)")
+            llm_report = generate_demo_report(fdc_result, vision_result, case)
+        else:
+            log.info("Step 4: LLM 추론 중 (Qwen2.5 7B) ...")
+            prompt     = build_prompt(fdc_result, vision_result, case, self.maint_db)
+            llm_report = call_ollama(prompt)
+            log.info("LLM 추론 완료")
 
         return {
             "chamber_id"   : chamber_id,

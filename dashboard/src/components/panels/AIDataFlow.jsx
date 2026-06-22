@@ -1,20 +1,27 @@
 import React from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useStore } from '../../stores/useStore'
 
 const NODES = [
-  { id: 'sensor', label: 'Sensor Data', sub: 'FDC 원시 데이터', icon: '◈', color: '#00D4FF' },
-  { id: 'fdc', label: 'FDC Agent', sub: 'Z-score + 드리프트 분석', icon: '⬡', color: '#7C3AED' },
-  { id: 'vision', label: 'Vision Agent', sub: 'ResNet18 CNN 분류', icon: '◎', color: '#00D4FF' },
-  { id: 'orch', label: 'Orchestrator', sub: 'CASE 0/1/2/3 판정', icon: '⊕', color: '#7C3AED' },
-  { id: 'llm', label: 'Qwen 2.5 7B', sub: 'LLM 자연어 추론', icon: '◉', color: '#F59E0B' },
-  { id: 'rec', label: '정비 권고', sub: '조치 계획 생성', icon: '✦', color: '#10B981' },
+  { id: 'sensor', label: 'Sensor Stream', sub: '실시간 장비 센서값', icon: 'S', color: '#00D4FF' },
+  { id: 'fdc', label: 'FDC ML', sub: '센서 이상/위험도 판단', icon: 'F', color: '#7C3AED' },
+  { id: 'vision', label: 'Vision CNN', sub: '웨이퍼맵 불량 패턴 분류', icon: 'V', color: '#00D4FF' },
+  { id: 'orch', label: 'Orchestrator', sub: 'CASE 0/1/2/3 결합 판단', icon: 'O', color: '#7C3AED' },
+  { id: 'report', label: 'AI Report', sub: '원인 추론 및 설명 생성', icon: 'R', color: '#F59E0B' },
+  { id: 'action', label: 'Action', sub: '점검/PM 조치 권고', icon: 'A', color: '#10B981' },
 ]
+
+const CASE_LABEL = {
+  CASE_0: '정상: 센서와 웨이퍼맵 모두 안정',
+  CASE_1: '센서 이상 + 웨이퍼 불량: 장비 원인 가능성 높음',
+  CASE_2: '센서 정상 + 웨이퍼 불량: 파티클/전공정 원인 의심',
+  CASE_3: '센서 이상 + 웨이퍼 정상: False alarm 또는 초기 이상 의심',
+}
 
 function AgentNode({ node, isActive, isComplete }) {
   return (
     <motion.div
-      className="relative flex items-center gap-3 p-3 rounded border transition-all duration-500"
+      className="relative flex items-center gap-3 p-3 rounded border transition-all duration-500 min-h-[72px]"
       style={{
         borderColor: isActive ? node.color + '80' : isComplete ? node.color + '40' : '#1E293B',
         background: isActive ? node.color + '15' : isComplete ? node.color + '08' : 'rgba(15,23,42,0.4)',
@@ -34,12 +41,12 @@ function AgentNode({ node, isActive, isComplete }) {
       )}
 
       <div
-        className="w-8 h-8 rounded flex items-center justify-center text-base flex-shrink-0"
+        className="w-8 h-8 rounded flex items-center justify-center text-xs font-display font-bold flex-shrink-0"
         style={{
           background: `${node.color}20`,
           border: `1px solid ${node.color}40`,
           color: node.color,
-          textShadow: isActive ? `0 0 8px ${node.color}` : 'none'
+          textShadow: isActive ? `0 0 8px ${node.color}` : 'none',
         }}
       >
         {node.icon}
@@ -47,12 +54,12 @@ function AgentNode({ node, isActive, isComplete }) {
 
       <div className="flex-1 min-w-0">
         <p className="font-mono text-xs font-semibold text-text-primary leading-tight">{node.label}</p>
-        <p className="font-mono text-[9px] text-text-muted">{node.sub}</p>
+        <p className="font-mono text-[9px] text-text-muted truncate">{node.sub}</p>
       </div>
 
       {isComplete && (
         <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-normal text-sm flex-shrink-0">
-          ✓
+          OK
         </motion.div>
       )}
 
@@ -87,17 +94,13 @@ export default function AIDataFlow() {
     return { isActive: index === active, isComplete: active !== undefined && index < active }
   }
 
-  const CASE_KO = {
-    CASE_0: '정상',
-    CASE_1: '센서 이상 + 웨이퍼 불량',
-    CASE_2: '웨이퍼 불량 (센서 정상)',
-    CASE_3: '오경보 가능성',
-  }
-
   return (
     <div className="panel-glass rounded-lg p-4 relative corner-bracket">
       <div className="flex items-center justify-between mb-3">
-        <p className="section-header mb-0">AI 에이전트 파이프라인</p>
+        <div>
+          <p className="section-header mb-0">AI INFERENCE PIPELINE</p>
+          <p className="font-mono text-[10px] text-text-muted mt-1">센서와 웨이퍼맵을 결합해 조기 감지와 조치 권고까지 연결합니다.</p>
+        </div>
         {isAnalyzing && (
           <motion.div
             animate={{ opacity: [1, 0.5, 1] }}
@@ -116,7 +119,7 @@ export default function AIDataFlow() {
       <div className="grid grid-cols-2 gap-2">
         {NODES.map((node, i) => {
           const { isActive, isComplete } = getNodeState(i)
-          return <AgentNode key={node.id} node={node} isActive={isActive} isComplete={isComplete} index={i} />
+          return <AgentNode key={node.id} node={node} isActive={isActive} isComplete={isComplete} />
         })}
       </div>
 
@@ -135,9 +138,9 @@ export default function AIDataFlow() {
               'bg-accent-blue/10 border-accent-blue/40'
             }`}>
               <motion.p
-                initial={{ scale: 0.5 }}
+                initial={{ scale: 0.7 }}
                 animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 300 }}
+                transition={{ type: 'spring', stiffness: 260 }}
                 className={`font-display text-xl font-black tracking-widest ${
                   analysisResult.case === 'CASE_0' ? 'text-normal' :
                   analysisResult.case === 'CASE_1' ? 'text-critical' :
@@ -147,7 +150,7 @@ export default function AIDataFlow() {
                 {analysisResult.case}
               </motion.p>
               <p className="font-mono text-[10px] text-text-muted mt-1">
-                {CASE_KO[analysisResult.case] || ''}
+                {CASE_LABEL[analysisResult.case] || 'CASE 판단 완료'}
               </p>
             </div>
           </motion.div>

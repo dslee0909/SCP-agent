@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+pandas
+numpy
+scipy
+torch
+torchvision
+Pillow
+requests
+matplotlib
+pydantic

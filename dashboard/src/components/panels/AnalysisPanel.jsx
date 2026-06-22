@@ -66,14 +66,60 @@ function MaintenanceCard({ maintenance }) {
   )
 }
 
+function RecoveryActionCard({ caseKey, maintenanceAction, onApply }) {
+  if (caseKey === 'CASE_0') return null
+  const applied = maintenanceAction && maintenanceAction.action_type !== 'failed'
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: 20 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: 0.35 }}
+      className="panel-glass rounded-lg p-4 border border-normal/20"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="section-header">OPERATOR ACTION</p>
+          <p className="font-mono text-xs text-text-primary">
+            {applied
+              ? '조치 명령이 서버에 반영되었습니다. 이후 수신되는 센서값은 recovery 모드로 전환됩니다.'
+              : 'AI 권고 조치가 완료되었다고 가정하고, 해당 챔버를 recovery 모드로 전환합니다.'}
+          </p>
+          {maintenanceAction?.expires_at && (
+            <p className="font-mono text-[10px] text-text-muted mt-1">
+              recovery until {new Date(maintenanceAction.expires_at).toLocaleTimeString('ko-KR', { hour12: false })}
+            </p>
+          )}
+          {maintenanceAction?.action_type === 'failed' && (
+            <p className="font-mono text-[10px] text-critical mt-1">{maintenanceAction.message}</p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onApply}
+          disabled={applied}
+          className={`font-mono text-xs px-4 py-2 rounded border transition-colors ${
+            applied
+              ? 'border-normal/30 bg-normal/10 text-normal cursor-default'
+              : 'border-accent-blue/40 bg-accent-blue/10 text-accent-blue hover:bg-accent-blue/20'
+          }`}
+        >
+          {applied ? 'RECOVERY ACTIVE' : '조치 완료'}
+        </button>
+      </div>
+    </motion.div>
+  )
+}
+
 export default function AnalysisPanel() {
-  const { analysisResult, selectedChamber, selectedLot } = useStore()
+  const { analysisResult, selectedChamber, selectedLot, maintenanceAction, applyMaintenanceAction } = useStore()
 
   if (!analysisResult) return null
 
   const caseKey = analysisResult.case || 'CASE_0'
   const config = CASE_CONFIG[caseKey] || CASE_CONFIG.CASE_0
   const fdc = analysisResult.fdc_result
+  const mlFdc = fdc?.ml_result
   const vision = analysisResult.vision_result
   const maintenance = analysisResult.maintenance
 
@@ -138,6 +184,36 @@ export default function AnalysisPanel() {
                 ↗ {d.sensor_name} 드리프트: {d.direction} (기울기 {d.slope})
               </p>
             ))}
+            {mlFdc?.available && (
+              <div className="mt-2 rounded-md border border-accent-blue/20 bg-bg/40 p-2">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-mono text-[10px] text-text-muted tracking-widest">ML FDC RISK</span>
+                  <span className={`font-mono text-sm font-bold ${mlFdc.decision === 'defect_risk' ? 'text-warning' : 'text-normal'}`}>
+                    {((mlFdc.risk_score || 0) * 100).toFixed(1)}%
+                  </span>
+                </div>
+                <div className="mt-1 h-1 overflow-hidden rounded bg-accent-blue/10">
+                  <div
+                    className={mlFdc.decision === 'defect_risk' ? 'h-full bg-warning' : 'h-full bg-normal'}
+                    style={{ width: `${Math.min(100, Math.max(2, (mlFdc.risk_score || 0) * 100))}%` }}
+                  />
+                </div>
+                <div className="mt-1 flex justify-between font-mono text-[9px] text-text-muted">
+                  <span>{mlFdc.model_name}</span>
+                  <span>TH {((mlFdc.threshold || 0) * 100).toFixed(1)}%</span>
+                </div>
+                {mlFdc.top_factors?.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    {mlFdc.top_factors.slice(0, 3).map((factor) => (
+                      <div key={factor.feature} className="flex justify-between gap-2 font-mono text-[9px]">
+                        <span className="truncate text-text-muted">{factor.feature}</span>
+                        <span className="text-text-primary">{factor.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </motion.div>
 
@@ -182,6 +258,11 @@ export default function AnalysisPanel() {
       </div>
 
       {maintenance && <MaintenanceCard maintenance={maintenance} />}
+      <RecoveryActionCard
+        caseKey={caseKey}
+        maintenanceAction={maintenanceAction}
+        onApply={applyMaintenanceAction}
+      />
     </div>
   )
 }

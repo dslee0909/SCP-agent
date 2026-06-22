@@ -92,17 +92,21 @@
     border-style: solid;
     opacity: 0.6;
   }
+
   .corner-bracket::before {
-    top: 0; left: 0;
+    top: 0;
+    left: 0;
     border-width: 1px 0 0 1px;
   }
+
   .corner-bracket::after {
-    bottom: 0; right: 0;
+    bottom: 0;
+    right: 0;
     border-width: 0 1px 1px 0;
   }
 
   .typing-cursor::after {
-    content: '▋';
+    content: '|';
     animation: blink 1s step-end infinite;
     color: #00D4FF;
   }

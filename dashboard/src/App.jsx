@@ -10,16 +10,23 @@ import AIDataFlow from './components/panels/AIDataFlow'
 import StreamingReport from './components/panels/StreamingReport'
 import AnalysisPanel from './components/panels/AnalysisPanel'
 import LotSelector from './components/panels/LotSelector'
+import DemoProgress from './components/panels/DemoProgress'
 import { motion, AnimatePresence } from 'framer-motion'
 
 export default function App() {
-  const { fetchChambers, initTimeline, selectedChamber, activePanel } = useStore()
+  const { fetchChambers, fetchRealtimeWafermaps, selectedChamber, activePanel } = useStore()
 
   useEffect(() => {
-    initTimeline().then(() => fetchChambers())
-    const interval = setInterval(fetchChambers, 30000)
+    fetchChambers()
+    if (selectedChamber) fetchRealtimeWafermaps(selectedChamber)
+
+    const interval = setInterval(async () => {
+      await fetchChambers()
+      const current = useStore.getState().selectedChamber
+      if (current) await fetchRealtimeWafermaps(current)
+    }, 2000)
     return () => clearInterval(interval)
-  }, [])
+  }, [selectedChamber])
 
   return (
     <div className="min-h-screen bg-bg text-text-primary font-body overflow-x-hidden grid-overlay">
@@ -32,6 +39,8 @@ export default function App() {
 
       {/* Main Content Grid */}
       <div className="px-4 pb-8 space-y-4">
+
+        <DemoProgress />
 
         {/* Row 1: Chamber List + Overview */}
         <div className="grid grid-cols-12 gap-4">
