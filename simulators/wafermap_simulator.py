@@ -45,6 +45,7 @@ class WaferAccumulator:
     max_pressure_dev: float = 0.0
     max_cl2_drop: float = 0.0
     max_reflected_power_dev: float = 0.0
+    max_chuck_temp_dev: float = 0.0
     endpoint_loss: float = 0.0
     statuses: List[str] = field(default_factory=list)
 
@@ -60,12 +61,16 @@ class WaferAccumulator:
         pressure_dev = abs(latest.get("pressure", 0.0) - setpoints.get("pressure", 0.0))
         cl2_drop = setpoints.get("gas_flow_cl2", 0.0) - latest.get("gas_flow_cl2", 0.0)
         reflected_dev = latest.get("rf_reflected_power", 0.0) - setpoints.get("rf_reflected_power", 0.0)
+        chuck_center_dev = abs(latest.get("chuck_temp_center", 0.0) - setpoints.get("chuck_temp_center", 0.0))
+        chuck_edge_dev = abs(latest.get("chuck_temp_edge", 0.0) - setpoints.get("chuck_temp_edge", 0.0))
+        chuck_temp_dev = max(chuck_center_dev, chuck_edge_dev)
         endpoint_loss = max(0.0, setpoints.get("endpoint_signal", 0.0) - latest.get("endpoint_signal", 0.0))
 
         self.max_rf_dev = max(self.max_rf_dev, rf_dev)
         self.max_pressure_dev = max(self.max_pressure_dev, pressure_dev)
         self.max_cl2_drop = max(self.max_cl2_drop, cl2_drop)
         self.max_reflected_power_dev = max(self.max_reflected_power_dev, reflected_dev)
+        self.max_chuck_temp_dev = max(self.max_chuck_temp_dev, chuck_temp_dev)
         self.endpoint_loss = max(self.endpoint_loss, endpoint_loss)
 
     def summary(self) -> Dict[str, float]:
@@ -76,6 +81,7 @@ class WaferAccumulator:
             "max_pressure_deviation": round(self.max_pressure_dev, 4),
             "max_cl2_drop": round(self.max_cl2_drop, 4),
             "max_reflected_power_deviation": round(self.max_reflected_power_dev, 4),
+            "max_chuck_temp_deviation": round(self.max_chuck_temp_dev, 4),
             "endpoint_loss": round(self.endpoint_loss, 4),
             "warning_ratio": round(warning_ratio, 4),
         }
@@ -178,16 +184,22 @@ def infer_defect(summary: Dict[str, float], scenario: str) -> tuple[str, float]:
     pressure_score = summary["max_pressure_deviation"] / 5.0
     flow_score = summary["max_cl2_drop"] / 10.0
     reflected_score = summary["max_reflected_power_deviation"] / 14.0
+    chuck_score = summary.get("max_chuck_temp_deviation", 0.0) / 5.0
+    endpoint_score = summary.get("endpoint_loss", 0.0) / 0.30
     warning_score = summary["warning_ratio"]
-    severity = max(rf_score, pressure_score, flow_score, reflected_score, warning_score)
+    severity = max(rf_score, pressure_score, flow_score, reflected_score, chuck_score, endpoint_score, warning_score)
     severity = min(1.0, max(0.0, severity))
 
     if scenario == "rf_drift" or rf_score >= 0.35:
         defect = "Edge-Ring"
+    elif scenario == "chuck_temp_drift" or chuck_score >= 0.45:
+        defect = "Edge-Loc"
     elif scenario == "pressure_instability" or pressure_score >= 0.45:
         defect = "Donut" if pressure_score > 0.7 else "Center"
     elif scenario == "gas_flow_drop" or flow_score >= 0.45:
         defect = "Loc. Cluster"
+    elif scenario == "endpoint_abnormal" or endpoint_score >= 0.55:
+        defect = "Near-full"
     elif scenario == "reflected_power_spike" or reflected_score >= 0.55:
         defect = "Random"
     else:

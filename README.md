@@ -134,18 +134,22 @@ SCP_Agent/
 
 ## 자동 평가 결과
 
-`scripts/evaluate_realtime_agent.py`로 8개 시나리오 자동 검증:
+`scripts/evaluate_realtime_agent.py`로 12개 시나리오 자동 검증:
 
-| 시나리오 | Expected CASE | Vision 결과 | ML Decision | Pass |
-|----------|---------------|-------------|-------------|------|
-| normal_baseline | CASE_0 | none 99.4% | normal | ✓ |
-| rf_drift_edge_ring | CASE_1 | Edge-Ring 100% | defect_risk | ✓ |
-| pressure_instability_random | CASE_1 | Random 100% | defect_risk | ✓ |
-| gas_flow_drop_donut | CASE_1 | Donut 100% | defect_risk | ✓ |
-| reflected_power_spike_scratch | CASE_1 | Scratch 100% | normal_risk | ✓ |
-| vision_only_center | CASE_2 | Center 99.9% | normal_risk | ✓ |
-| vision_only_donut | CASE_2 | Donut 100% | normal_risk | ✓ |
-| sensor_only_false_alarm | CASE_3 | none 99.4% | defect_risk | ✓ |
+| 시나리오 | Expected CASE | Vision 결과 | ML Decision |
+|----------|---------------|-------------|-------------|
+| normal_baseline | CASE_0 | none | normal |
+| rf_drift_edge_ring | CASE_1 | Edge-Ring | defect_risk |
+| pressure_instability_random | CASE_1 | Random | defect_risk |
+| gas_flow_drop_donut | CASE_1 | Donut | defect_risk |
+| reflected_power_spike_scratch | CASE_1 | Scratch | normal_risk |
+| chuck_temp_drift_edge_loc | CASE_1 | Edge-Loc | defect_risk |
+| endpoint_abnormal_near_full | CASE_1 | Near-full | defect_risk |
+| vision_only_center | CASE_2 | Center | normal_risk |
+| vision_only_donut | CASE_2 | Donut | normal_risk |
+| vision_only_scratch | CASE_2 | Scratch | normal_risk |
+| sensor_only_false_alarm | CASE_3 | none | defect_risk |
+| sensor_only_chuck_temp | CASE_3 | none | defect_risk |
 
 ---
 
@@ -215,6 +219,8 @@ stop_demo.cmd
 | `pressure_instability` | 압력 진동 | Pressure, RF Reflected | Donut / Center |
 | `gas_flow_drop` | Cl2 가스 유량 감소 | Gas Flow Cl2, Pressure | Loc. Cluster |
 | `reflected_power_spike` | 플라즈마 점화 시 반사파 스파이크 | RF Reflected Power | Random |
+| `chuck_temp_drift` | ESC 냉각 불균일로 척 온도 비대칭 상승 | Chuck Temp Center/Edge | Edge-Loc |
+| `endpoint_abnormal` | 엔드포인트 신호 저하 + 가스/압력 변화 | Endpoint, Pressure, Cl2 | Near-full |
 | `post_pm_recovery` | 정비 후 회복 과정 | RF Power → 점진 안정 | Edge-Ring → none |
 
 ---

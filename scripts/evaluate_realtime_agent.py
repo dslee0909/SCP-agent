@@ -109,9 +109,41 @@ SCENARIOS = [
         expected_ml_decision="normal_risk",
     ),
     Scenario(
+        name="chuck_temp_drift_edge_loc",
+        description="chuck temperature imbalance + edge-loc wafer defect",
+        sensor_mode="chuck_temp_drift",
+        map_pattern="Edge-Loc",
+        expected_case="CASE_1",
+        expected_ml_decision="defect_risk",
+    ),
+    Scenario(
+        name="endpoint_abnormal_near_full",
+        description="endpoint signal drop + near-full wafer defect",
+        sensor_mode="endpoint_abnormal",
+        map_pattern="Near-full",
+        expected_case="CASE_1",
+        expected_ml_decision="defect_risk",
+    ),
+    Scenario(
+        name="vision_only_scratch",
+        description="normal sensors + scratch wafer defect",
+        sensor_mode="normal",
+        map_pattern="Scratch",
+        expected_case="CASE_2",
+        expected_ml_decision="normal_risk",
+    ),
+    Scenario(
         name="sensor_only_false_alarm",
         description="RF drift + normal wafer map",
         sensor_mode="rf_drift",
+        map_pattern="none",
+        expected_case="CASE_3",
+        expected_ml_decision="defect_risk",
+    ),
+    Scenario(
+        name="sensor_only_chuck_temp",
+        description="chuck temperature drift + normal wafer map",
+        sensor_mode="chuck_temp_drift",
         map_pattern="none",
         expected_case="CASE_3",
         expected_ml_decision="defect_risk",
@@ -170,6 +202,18 @@ def sensor_values(mode: str, index: int) -> dict[str, float]:
         values["endpoint_signal"] = max(0.18, 0.52 - drift * 0.008)
         return values
 
+    if mode == "chuck_temp_drift":
+        values["chuck_temp_center"] += max(0, index - 5) * 0.15
+        values["chuck_temp_edge"] += max(0, index - 3) * 0.25
+        values["endpoint_signal"] = max(0.35, 0.52 - drift * 0.004)
+        return values
+
+    if mode == "endpoint_abnormal":
+        values["endpoint_signal"] = max(0.08, 0.52 - max(0, index - 3) * 0.025)
+        values["pressure"] += max(0, index - 8) * 0.12
+        values["gas_flow_cl2"] -= max(0, index - 10) * 0.22
+        return values
+
     values["rf_power"] += drift * 0.9
     values["gas_flow_cl2"] -= max(0, index - 10) * 0.25
     values["chuck_temp_center"] += max(0, index - 12) * 0.08
@@ -207,7 +251,13 @@ def wafer_map(pattern: str, size: int = 26) -> list[list[int]]:
             value = 0 if inside else 2
             if pattern == "Edge-Ring" and inside and radius - 2.8 <= dist <= radius - 0.6:
                 value = 1
+            elif pattern == "Edge-Loc" and inside and radius - 2.5 <= dist and abs(math.atan2(y - center, x - center)) < 0.8:
+                value = 1
             elif pattern == "Center" and inside and dist <= 4.2:
+                value = 1
+            elif pattern == "Near-full" and inside and dist <= radius - 1.5:
+                value = 1
+            elif pattern == "Scratch" and inside and abs((y - center) * math.cos(0.6) - (x - center) * math.sin(0.6)) <= 0.9:
                 value = 1
             elif pattern == "none" and inside and (x, y) in {
                 (8, 6), (17, 7), (5, 13), (20, 14), (11, 19), (15, 20), (13, 11)
@@ -262,7 +312,8 @@ def run_scenario(server: str, run_id: str, scenario: Scenario, samples: int, ind
         }
         post_json(server, "/api/ingest/sensor", payload, timeout=10)
 
-    defect_rate = 0.0 if scenario.map_pattern == "none" else (0.12 if scenario.map_pattern == "Center" else 0.18)
+    rate_map = {"none": 0.0, "Center": 0.12, "Near-full": 0.30, "Edge-Loc": 0.14, "Scratch": 0.10}
+    defect_rate = rate_map.get(scenario.map_pattern, 0.18)
     summary_by_mode = {
         "normal": {
             "warning_ratio": 0.0,
@@ -298,6 +349,22 @@ def run_scenario(server: str, run_id: str, scenario: Scenario, samples: int, ind
             "max_pressure_deviation": 1.5,
             "max_cl2_drop": 0.5,
             "max_reflected_power_deviation": 18.0,
+        },
+        "chuck_temp_drift": {
+            "warning_ratio": 0.40,
+            "max_rf_deviation": 1.0,
+            "max_pressure_deviation": 0.3,
+            "max_cl2_drop": 0.5,
+            "max_reflected_power_deviation": 0.5,
+            "max_chuck_temp_deviation": 4.8,
+        },
+        "endpoint_abnormal": {
+            "warning_ratio": 0.45,
+            "max_rf_deviation": 1.5,
+            "max_pressure_deviation": 2.0,
+            "max_cl2_drop": 4.5,
+            "max_reflected_power_deviation": 0.5,
+            "endpoint_loss": 0.30,
         },
     }
     wafer_payload = {

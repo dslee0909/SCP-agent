@@ -237,6 +237,16 @@ def scenario_offsets(
     elif scenario == "reflected_power_spike" and step.name == "PLASMA_IGNITION":
         offsets["rf_reflected_power"] += 16.0 if seconds_in_step in (2, 3) else 0.0
 
+    elif scenario == "chuck_temp_drift" and active_etch:
+        offsets["chuck_temp_center"] += min(3.0, max(0, tick - 20) * 0.06)
+        offsets["chuck_temp_edge"] += min(5.5, max(0, tick - 15) * 0.10)
+        offsets["endpoint_signal"] -= min(0.06, max(0, tick - 30) * 0.001)
+
+    elif scenario == "endpoint_abnormal" and active_etch:
+        offsets["endpoint_signal"] -= min(0.35, max(0, tick - 10) * 0.012)
+        offsets["pressure"] += min(2.5, max(0, tick - 20) * 0.05)
+        offsets["gas_flow_cl2"] -= min(4.0, max(0, tick - 25) * 0.08)
+
     elif scenario == "post_pm_recovery" and active_etch:
         before_pm = tick < 80
         factor = 1.0 if before_pm else max(0.0, 1.0 - (tick - 80) / 45.0)
@@ -375,6 +385,8 @@ def parse_args(argv: Iterable[str] | None = None) -> argparse.Namespace:
             "pressure_instability",
             "gas_flow_drop",
             "reflected_power_spike",
+            "chuck_temp_drift",
+            "endpoint_abnormal",
             "post_pm_recovery",
         ],
     )
