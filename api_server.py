@@ -717,6 +717,87 @@ async def analyze_wafer(req: AnalyzeRequest):
     return result
 
 
+def _build_maintenance_info(fdc_result: dict, vision_result: dict, case: str) -> dict | None:
+    defect_type = vision_result.get("defect_type", "none")
+    defects_db = maint_db.get("defects", {})
+    pattern_info = defects_db.get(defect_type)
+
+    if case == "CASE_0":
+        return None
+
+    anomalies = fdc_result.get("anomalies", [])
+    sensor_names = [a["sensor_name"] for a in anomalies]
+
+    if pattern_info:
+        top_cause = pattern_info["root_causes"][0]
+        top_solution = pattern_info["solutions"][0]
+        causal_links = []
+        for a in anomalies:
+            causal_links.append({
+                "sensor": a["sensor_name"],
+                "value": a.get("value"),
+                "level": a.get("level", "warning"),
+                "zscore": a.get("zscore", 0),
+            })
+        return {
+            "defect_type": defect_type,
+            "root_cause": top_cause["cause"],
+            "root_cause_description": top_cause["description"],
+            "confidence": top_cause["confidence"],
+            "action": top_solution["action"],
+            "repair_hours": top_solution["avg_repair_hours"],
+            "success_rate": top_solution["success_rate"],
+            "risk_level": pattern_info["severity"]["overall"].upper(),
+            "expected_effect": pattern_info.get("prevention", ""),
+            "causal_links": causal_links,
+            "all_root_causes": [
+                {"cause": rc["cause"], "confidence": rc["confidence"], "process": rc["process"]}
+                for rc in pattern_info["root_causes"]
+            ],
+            "all_solutions": [
+                {"action": s["action"], "hours": s["avg_repair_hours"], "success_rate": s["success_rate"], "priority": s["priority"]}
+                for s in pattern_info["solutions"]
+            ],
+            "inspection_items": pattern_info.get("inspection_items", []),
+            "fab_action_policy": pattern_info.get("fab_action_policy", {}),
+        }
+
+    if case == "CASE_3":
+        return {
+            "defect_type": "none",
+            "root_cause": "센서 캘리브레이션 오류 또는 일시적 노이즈",
+            "root_cause_description": "센서 이상이 감지되었으나 웨이퍼는 정상으로 False Alarm 가능성이 높습니다.",
+            "confidence": 0.5,
+            "action": "해당 센서 캘리브레이션 확인 후 5 Lot 모니터링",
+            "repair_hours": 1,
+            "success_rate": 0.8,
+            "risk_level": "LOW",
+            "expected_effect": "False Alarm 빈도 감소",
+            "causal_links": [{"sensor": a["sensor_name"], "value": a.get("value"), "level": a.get("level"), "zscore": a.get("zscore", 0)} for a in anomalies],
+            "all_root_causes": [],
+            "all_solutions": [],
+            "inspection_items": ["센서 캘리브레이션 점검", "이후 5 Lot 집중 모니터링"],
+            "fab_action_policy": {"auto_stop": False, "engineer_call_level": "L1", "need_manual_review": False},
+        }
+
+    return {
+        "defect_type": defect_type,
+        "root_cause": "센서로 감지되지 않는 원인 (파티클, 전공정 등)",
+        "root_cause_description": "FDC 센서는 정상이나 웨이퍼 불량이 감지되어 비-FDC 원인을 검토해야 합니다.",
+        "confidence": 0.4,
+        "action": "챔버 내부 파티클 카운트 측정 및 전공정 이력 확인",
+        "repair_hours": 2,
+        "success_rate": 0.7,
+        "risk_level": "MEDIUM",
+        "expected_effect": "비-FDC 원인 특정 후 대응",
+        "causal_links": [],
+        "all_root_causes": [],
+        "all_solutions": [],
+        "inspection_items": ["챔버 파티클 카운트", "이송 로봇 점검", "전공정 이력 교차 확인"],
+        "fab_action_policy": {"auto_stop": False, "engineer_call_level": "L1", "need_manual_review": True},
+    }
+
+
 # ── 5. LLM 스트리밍 ──────────────────────────
 @app.post("/api/realtime/analyze")
 async def analyze_realtime_wafer(req: AnalyzeRequest):
@@ -741,6 +822,8 @@ async def analyze_realtime_wafer(req: AnalyzeRequest):
     if "gradcam" in vision and vision["gradcam"] is not None:
         vision["gradcam"] = vision["gradcam"].tolist()
 
+    maintenance_info = _build_maintenance_info(fdc_result, vision, case)
+
     result = {
         "run_id": _run_id(req.run_id or (wafer_meta or {}).get("run_id")),
         "chamber_id": req.chamber_id,
@@ -750,6 +833,7 @@ async def analyze_realtime_wafer(req: AnalyzeRequest):
         "case": case,
         "fdc_result": fdc_result,
         "vision_result": vision,
+        "maintenance": maintenance_info,
         "llm_report": llm_report,
         "realtime_context": wafer_meta,
     }

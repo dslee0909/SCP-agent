@@ -11,6 +11,7 @@ import StreamingReport from './components/panels/StreamingReport'
 import AnalysisPanel from './components/panels/AnalysisPanel'
 import LotSelector from './components/panels/LotSelector'
 import DemoProgress from './components/panels/DemoProgress'
+import CausalFlowPanel from './components/panels/CausalFlowPanel'
 import { motion, AnimatePresence } from 'framer-motion'
 
 export default function App() {
@@ -92,7 +93,21 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Row 6: Streaming Report */}
+        {/* Row 6: Causal Flow (when analysis available) */}
+        <AnimatePresence>
+          {activePanel === 'analysis' && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.3, delay: 0.1 }}
+            >
+              <CausalFlowPanel />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Row 7: Streaming Report */}
         <StreamingReport />
       </div>
     </div>

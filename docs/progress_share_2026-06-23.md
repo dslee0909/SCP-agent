@@ -28,8 +28,8 @@ The realtime SCP Agent pipeline receives sensor streams and wafer maps, runs FDC
 
 ## Realtime Evaluation
 
-- Run ID: `eval_20260623_043237`
-- Pass: 8/8
+- Run ID: `eval_20260623_054100`
+- Pass: 11/12
 
 | Scenario | Expected CASE | Actual CASE | ML Decision | ML Risk | Vision | Pass |
 |---|---:|---:|---:|---:|---:|---:|
@@ -40,7 +40,11 @@ The realtime SCP Agent pipeline receives sensor streams and wafer maps, runs FDC
 | reflected_power_spike_scratch | CASE_1 | CASE_1 | normal_risk | 0.0% | Scratch | OK |
 | vision_only_center | CASE_2 | CASE_2 | normal_risk | 14.3% | Center | OK |
 | vision_only_donut | CASE_2 | CASE_2 | normal_risk | 14.3% | Donut | OK |
+| chuck_temp_drift_edge_loc | CASE_1 | CASE_3 | defect_risk | 100.0% | none | CHECK |
+| endpoint_abnormal_near_full | CASE_1 | CASE_1 | defect_risk | 100.0% | Near-full | OK |
+| vision_only_scratch | CASE_2 | CASE_2 | normal_risk | 14.3% | Scratch | OK |
 | sensor_only_false_alarm | CASE_3 | CASE_3 | defect_risk | 100.0% | none | OK |
+| sensor_only_chuck_temp | CASE_3 | CASE_3 | defect_risk | 100.0% | none | OK |
 
 ## Evaluation Interpretation
 
